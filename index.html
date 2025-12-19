@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    />
+    <title>CSV Metrics Dashboard</title>
+    <!-- Chart.js for column charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- PapaParse for CSV parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fafafa;
+        --bg-elevated: #ffffff;
+        --bg-soft: #f5f5f5;
+        --accent: #2563eb;
+        --accent-soft: #eff6ff;
+        --accent-border: #bfdbfe;
+        --accent-strong: #1d4ed8;
+        --text: #222222;
+        --text-soft: #222222;
+        --border-subtle: #e5e7eb;
+        --border-strong: #d1d5db;
+        --danger: #b91c1c;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Helvetica Neue", Arial, sans-serif;
+        font-size: 15px;
+        background: var(--bg);
+        color: var(--text);
+        display: flex;
+        justify-content: center;
+        align-items: stretch;
+        padding: 24px;
+      }
+
+      .app {
+        max-width: 1200px;
+        width: 100%;
+        background: var(--bg-elevated);
+        border-radius: 12px;
+        border: 1px solid var(--border-subtle);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .app-header {
+        padding: 18px 20px 14px 22px;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+        background: var(--bg-elevated);
+      }
+
+      .title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .title {
+        font-size: 1.15rem;
+        font-weight: 600;
+        letter-spacing: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .pill {
+        font-size: 0.72rem;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--accent-border);
+        background: var(--accent-soft);
+        color: var(--text-soft);
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+      }
+
+      .subtitle {
+        font-size: 0.82rem;
+        color: var(--text-soft);
+      }
+
+      .file-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .file-input-label {
+        position: relative;
+        overflow: hidden;
+        cursor: pointer !important;
+        border-radius: 999px;
+        padding: 8px 14px;
+        background: #007bff;
+        border: 1px solid #007bff;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.82rem;
+        color: #ffffff;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .file-input-label * {
+        cursor: pointer !important;
+      }
+
+
+      .file-input-label:hover {
+        background: #0066d6;
+        border-color: #0066d6;
+      }
+
+      .file-input-label span.icon {
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.15);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        font-size: 0.7rem;
+        font-weight: 700;
+      }
+
+      .file-input-label input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+
+      .file-meta {
+        font-size: 0.75rem;
+        color: var(--text-soft);
+        max-width: 240px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      .file-meta strong {
+        color: var(--text);
+      }
+
+      .status-chip {
+        font-size: 0.72rem;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid #bbf7d0;
+        color: #166534;
+        background: #dcfce7;
+      }
+
+      .status-chip.error {
+        border-color: #fecaca;
+        color: #b91c1c;
+        background: #fee2e2;
+      }
+
+      .body {
+        display: grid;
+        grid-template-columns: 280px minmax(0, 1fr);
+        gap: 0;
+        min-height: 520px;
+      }
+
+      .sidebar {
+        border-right: 1px solid var(--border-subtle);
+        background: var(--bg-elevated);
+        padding: 14px 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .sidebar-section {
+        padding: 10px 10px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--border-subtle);
+        background: #f9fafb;
+      }
+
+      .sidebar-section + .sidebar-section {
+        margin-top: 2px;
+      }
+
+      .sidebar-section-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .sidebar-section-header:hover {
+        opacity: 0.8;
+      }
+
+      .collapse-arrow {
+        font-size: 0.7rem;
+        color: var(--text-soft);
+        transition: transform 0.2s ease;
+      }
+
+      .sidebar-section.collapsed .collapse-arrow {
+        transform: rotate(-90deg);
+      }
+
+      .sidebar-section-content {
+        overflow: hidden;
+        transition: max-height 0.2s ease;
+      }
+
+      .sidebar-section.collapsed .sidebar-section-content {
+        display: none;
+      }
+
+      .sidebar-section-title {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--text-soft);
+      }
+
+      .sidebar-section-subtitle {
+        font-size: 0.74rem;
+        color: var(--text-soft);
+        margin-top: 4px;
+        margin-bottom: 8px;
+      }
+
+      .pill-micro {
+        font-size: 0.7rem;
+        padding: 2px 6px;
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        color: var(--text-soft);
+      }
+
+      .toggle-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .toggle-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        background: #ffffff;
+        font-size: 0.78rem;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          box-shadow 120ms ease,
+          transform 60ms ease;
+      }
+
+      .toggle-chip input {
+        display: none;
+      }
+
+      .toggle-chip-indicator {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 1px solid var(--border-subtle);
+        background: #ffffff;
+      }
+
+      .toggle-chip[data-active="true"] {
+        border-color: var(--accent-border);
+        background: var(--accent-soft);
+        box-shadow: none;
+      }
+
+      .toggle-chip[data-active="true"] .toggle-chip-indicator {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      .toggle-chip[data-active="false"] {
+        opacity: 0.7;
+      }
+
+      .toggle-chip[data-disabled="true"] {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .toggle-chip-label {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+        gap: 6px;
+      }
+
+      .toolbar-group {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .ghost-button {
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        background: #ffffff;
+        color: var(--text-soft);
+        font-size: 0.75rem;
+        padding: 4px 8px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .ghost-button:hover {
+        border-color: var(--accent-border);
+        background: #f3f4ff;
+      }
+
+      .ghost-button span.icon {
+        font-size: 0.9em;
+      }
+
+      .ghost-button.primary {
+        border-color: var(--accent-border);
+        color: var(--accent-strong);
+      }
+
+      .ghost-button.primary:hover {
+        background: var(--accent-soft);
+        border-color: var(--accent-strong);
+        color: var(--accent-strong);
+      }
+
+      .ghost-button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .row-toggle-list {
+        padding-right: 2px;
+        margin-top: 5px;
+      }
+
+      .row-toggle-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        font-size: 0.78rem;
+        padding: 4px 6px;
+        border-radius: 8px;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+
+      .row-toggle-item span.date {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .row-toggle-item span.count {
+        color: var(--text-soft);
+        font-size: 0.72rem;
+      }
+
+      .row-toggle-item[data-active="true"] {
+        background: #e5f0ff;
+        border-color: var(--accent-border);
+      }
+
+      .row-toggle-item input {
+        margin: 0;
+        margin-right: 6px;
+      }
+
+      .row-toggle-empty {
+        font-size: 0.76rem;
+        color: var(--text-soft);
+        padding: 2px 2px 0;
+      }
+
+      .content {
+        padding: 14px 16px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .chart-card {
+        border-radius: 10px;
+        border: 1px solid var(--border-subtle);
+        background: #ffffff;
+        padding: 10px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      .chart-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        gap: 6px;
+      }
+
+      .chart-toolbar-label {
+        font-size: 0.75rem;
+        color: var(--text-soft);
+      }
+
+      .chart-type-toggle {
+        display: inline-flex;
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        overflow: hidden;
+      }
+
+      .chart-export-button {
+        border-radius: 999px;
+        border: 1px solid var(--border-subtle);
+        background: #ffffff;
+        color: var(--text-soft);
+        font-size: 0.75rem;
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+
+      .chart-export-button:hover {
+        border-color: var(--accent-border);
+        background: #f3f4ff;
+      }
+
+      .chart-type-button {
+        border: none;
+        background: #ffffff;
+        padding: 4px 10px;
+        font-size: 0.75rem;
+        cursor: pointer;
+        color: var(--text-soft);
+      }
+
+      .chart-type-button + .chart-type-button {
+        border-left: 1px solid var(--border-subtle);
+      }
+
+      .chart-type-button[data-active="true"] {
+        background: var(--accent-soft);
+        color: var(--accent-strong);
+      }
+
+      .chart-title {
+        font-size: 0.92rem;
+        font-weight: 500;
+      }
+
+      .chart-subtitle {
+        font-size: 0.78rem;
+        color: var(--text-soft);
+      }
+
+      .chart-meta {
+        font-size: 0.72rem;
+        color: var(--text-soft);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .chart-meta span.dot {
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: rgba(148, 163, 184, 0.9);
+      }
+
+      .chart-body {
+        position: relative;
+        min-height: 360px;
+      }
+
+      .chart-empty-state {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.82rem;
+        color: var(--text-soft);
+        text-align: center;
+        padding: 0 40px;
+      }
+
+      .chart-empty-state strong {
+        color: var(--text);
+      }
+
+      canvas {
+        width: 100% !important;
+        height: 100% !important;
+      }
+
+      .table-wrapper {
+        overflow-x: auto;
+      }
+
+      .metrics-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.82rem;
+        color: var(--text);
+      }
+
+      .metrics-table th,
+      .metrics-table td {
+        padding: 8px 12px;
+        text-align: right;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .metrics-table th:first-child,
+      .metrics-table td:first-child {
+        text-align: left;
+        position: sticky;
+        left: 0;
+        background: #ffffff;
+      }
+
+      .metrics-table th {
+        font-weight: 600;
+        color: var(--text-soft);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        background: #f9fafb;
+        position: sticky;
+        top: 0;
+      }
+
+      .metrics-table th:first-child {
+        z-index: 2;
+        background: #f9fafb;
+      }
+
+      .metrics-table tbody tr:hover td {
+        background: var(--bg-soft);
+      }
+
+      .thumbnails-wrapper {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        padding: 8px 0;
+      }
+
+      .thumbnail-card {
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        padding: 10px;
+        background: #ffffff;
+      }
+
+      .thumbnail-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-soft);
+        margin-bottom: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .thumbnail-chart {
+        height: 80px;
+      }
+
+      .badge-metric {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.6);
+        font-size: 0.72rem;
+        color: var(--text-soft);
+      }
+
+      .badge-metric .swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+      }
+
+      .badge-metric strong {
+        color: var(--text);
+      }
+
+      .footer {
+        padding: 8px 14px 10px;
+        border-top: 1px solid var(--border-subtle);
+        background: var(--bg-elevated);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.72rem;
+        color: var(--text-soft);
+      }
+
+      .footer strong {
+        color: var(--text);
+      }
+
+      @media (max-width: 900px) {
+        body {
+          padding: 12px;
+        }
+
+        .app {
+          border-radius: 12px;
+        }
+
+        .body {
+          grid-template-columns: 1fr;
+        }
+
+        .sidebar {
+          border-right: none;
+          border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .thumbnails-wrapper {
+          grid-template-columns: repeat(2, 1fr);
+        }
+
+        .chart-body {
+          min-height: 320px;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .app-header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .file-controls {
+          width: 100%;
+          justify-content: space-between;
+        }
+
+        .thumbnails-wrapper {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-header">
+        <div class="title-block">
+          <div class="title">
+            Community Metrics Tool
+          </div>
+          <div class="subtitle">
+            Upload a CSV of community metrics with any headers, then adjust the
+            chart.
+          </div>
+        </div>
+        <div class="file-controls">
+          <div class="file-meta" id="fileMeta"></div>
+          <div class="status-chip" id="statusChip" style="display: none;"></div>
+          <label class="file-input-label" for="csvFileInput">
+            Upload CSV
+            <input type="file" id="csvFileInput" accept=".csv,text/csv" />
+          </label>
+        </div>
+      </header>
+
+      <div class="body">
+        <aside class="sidebar">
+          <section class="sidebar-section" id="metricsSidebarSection" style="display: none;">
+            <div class="sidebar-section-header" onclick="this.parentElement.classList.toggle('collapsed')">
+              <div class="sidebar-section-title">Metrics</div>
+              <span class="collapse-arrow">▼</span>
+            </div>
+            <div class="sidebar-section-content">
+              <div class="toolbar">
+                <div class="toolbar-group">
+                  <button
+                    class="ghost-button primary"
+                    id="clearAllMetricsButton"
+                    type="button"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <div class="sidebar-section-subtitle">
+                Select series to include in the chart.
+              </div>
+              <div
+                class="toggle-group"
+                id="metricToggleGroup"
+              ></div>
+            </div>
+          </section>
+
+          <section class="sidebar-section" id="timePeriodsSidebarSection" style="display: none;">
+            <div class="sidebar-section-header" onclick="this.parentElement.classList.toggle('collapsed')">
+              <div class="sidebar-section-title">Time periods</div>
+              <span class="collapse-arrow">▼</span>
+            </div>
+            <div class="sidebar-section-content">
+              <div class="toolbar">
+                <div class="toolbar-group">
+                  <button
+                    class="ghost-button primary"
+                    id="selectAllDatesButton"
+                    type="button"
+                  >
+                    Select all
+                  </button>
+                  <button
+                    class="ghost-button primary"
+                    id="clearAllDatesButton"
+                    type="button"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <div class="sidebar-section-subtitle">
+                Toggle individual dates (rows) on or off.
+              </div>
+              <div
+                class="row-toggle-list"
+                id="dateToggleList"
+              >
+                <div class="row-toggle-empty">
+                  Upload a CSV to see available time periods.
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="sidebar-section" id="thumbnailsMessage" style="display: none;">
+            <div class="sidebar-section-subtitle">Selectors unavailable in Thumbnails view</div>
+          </section>
+
+          <section class="sidebar-section" id="noCsvMessage">
+            <div class="sidebar-section-subtitle">Controls will appear once a CSV is uploaded.</div>
+          </section>
+        </aside>
+
+        <main class="content">
+          <section class="chart-card">
+            <div class="chart-toolbar" id="chartToolbar" style="display: none;">
+              <button
+                id="exportPngButton"
+                class="chart-export-button"
+                type="button"
+              >
+                Export PNG
+              </button>
+              <div>
+                <span class="chart-toolbar-label">Chart type</span>
+                <div class="chart-type-toggle">
+                  <button
+                    id="chartTypeColumns"
+                    class="chart-type-button"
+                    type="button"
+                    data-active="true"
+                  >
+                    Columns
+                  </button>
+                  <button
+                    id="chartTypeLines"
+                    class="chart-type-button"
+                    type="button"
+                    data-active="false"
+                  >
+                    Lines
+                  </button>
+                  <button
+                    id="chartTypeTable"
+                    class="chart-type-button"
+                    type="button"
+                    data-active="false"
+                  >
+                    Table
+                  </button>
+                  <button
+                    id="chartTypeThumbnails"
+                    class="chart-type-button"
+                    type="button"
+                    data-active="false"
+                  >
+                    Thumbnails
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="chart-body">
+              <canvas id="metricsChart"></canvas>
+              <div id="metricsTableWrapper" class="table-wrapper" style="display: none;">
+                <table id="metricsTable" class="metrics-table"></table>
+              </div>
+              <div id="thumbnailsWrapper" class="thumbnails-wrapper" style="display: none;"></div>
+              <div
+                class="chart-empty-state"
+                id="chartEmptyState"
+              >
+                <div>
+                  <strong>No data yet.</strong>
+                  <br />
+                  Upload a CSV file and ensure at least one metric and one time
+                  period are enabled.
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <footer class="footer">
+        <span>Contact: andrew.wilshere@ignitetech.ai</span>
+      </footer>
+    </div>
+
+    <script src="./main.js"></script>
+  </body>
+  </html>
+
+
